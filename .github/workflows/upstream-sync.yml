@@ -42,6 +42,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER: ${{ vars.DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER }}
   UPSTREAM_REPO: https://github.com/deepseek-ai/deepseek-harness.git
   UPSTREAM_BRANCH: master
   MIRROR_BRANCH: master

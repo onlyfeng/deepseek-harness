@@ -44,15 +44,15 @@ name: Fork CI
 #   - check:ci:artifacts, then duplication, built-output doc typecheck, and
 #     Playwright web snapshots: the consumer-lane artifact checks that
 #     snapshots omit (publint, built-package invariants, verify-node-next-types,
-#     built-bin smokes), then prepare-ci-bubblewrap.sh, Chromium via
+#     built-bin smokes), then prepare-ci-bubblewrap.sh, Chromium and WebKit via
 #     playwright install --with-deps, and DSH_SNAPSHOT=replay TZ=Asia/Shanghai
 #     test:web:ci. Hosted ubuntu-latest is UTC; persisted Web replay goldens
 #     pin clientTimeZone Asia/Shanghai, and Chromium Intl follows TZ.
 #     Lib-mode Web snapshots request workspace-write and refuse to run
 #     unconfined. Hosted ubuntu-latest has 4 CPUs, so
 #     DSH_WEB_SNAPSHOT_WORKERS=2 (upstream uses 6 on the 16-core pool).
-#   - node-compat matrix (24.9 and 26): the hosted upstream smokes, matching
-#     the supported floor and latest 24.x/26 upstream's own ci.yml runs.
+#   - node-compat follows ci.yml. Only the pinned Node 24 floor builds the
+#     CLI for the compatibility smoke. Node 26 runs the source checks.
 #   - python-sdk and python-runtime: the hosted Python SDK suite and the
 #     release-shaped Linux x64 runtime builder. python-runtime maps
 #     DEEPSEEK_API_KEY_EXTERNAL into the reusable workflow (callers must pass
@@ -78,7 +78,8 @@ permissions:
   contents: read
 
 env:
-  PRIMARY_NODE_VERSION: '24'
+  PRIMARY_NODE_VERSION: '^24.22.3'
+  DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER: ${{ vars.DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER }}
   DSH_TELEMETRY_DISABLED: '1'
   # `pnpm run` otherwise re-runs `pnpm install` before each script
   # (verifyDepsBeforeRun=install), re-triggering the lefthook postinstall.
@@ -107,7 +108,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          dest: ${{ runner.temp }}/setup-pnpm
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/setup-node@v6
         with:
@@ -153,7 +154,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          dest: ${{ runner.temp }}/setup-pnpm
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/setup-node@v6
         with:
@@ -223,7 +224,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          dest: ${{ runner.temp }}/setup-pnpm
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/setup-node@v6
         with:
@@ -263,8 +264,8 @@ jobs:
           DSH_DOC_TYPECHECK_USE_BUILD_OUTPUT: '1'
         run: pnpm run doc-typecheck:contracts-ready
 
-      - name: Install Playwright Chromium
-        run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
+      - name: Install Playwright Chromium and WebKit
+        run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium webkit
 
       - name: Run web browser snapshots
         env:
@@ -283,18 +284,21 @@ jobs:
     env:
       DSH_GATE_CONCURRENCY: ${{ matrix.gate_concurrency }}
       DSH_NODE_COMPAT_SKIP_TYPECHECK: '1'
+      DSH_NODE_COMPAT_BUILD: ${{ matrix.build }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - node: '24.9'
-            name: node 24.9
+          - node: '24.22.3'
+            name: node 24.22.3
             runner: ubuntu-latest
             gate_concurrency: '1'
+            build: '1'
           - node: 26
             name: node 26
             runner: ubuntu-latest
             gate_concurrency: '1'
+            build: ''
     steps:
       - uses: actions/checkout@v6
         with:
@@ -302,7 +306,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          dest: ${{ runner.temp }}/setup-pnpm
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/setup-node@v6
         with:
@@ -360,7 +364,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          dest: ${{ runner.temp }}/setup-pnpm
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/setup-node@v6
         with:

@@ -1472,7 +1472,7 @@ describe('Fork CI workflow', () => {
     ))).toBe(true)
     expect(artifacts.name).toBe('node 24 / artifacts and web snapshots')
     expect(artifacts.env).toMatchObject({ DSH_WEB_SNAPSHOT_WORKERS: '2' })
-    const playwright = artifactRuns.findIndex(run => run.includes('playwright install --with-deps chromium'))
+    const playwright = artifactRuns.findIndex(run => run.includes('playwright install --with-deps chromium webkit'))
     const webSnapshots = artifactRuns.indexOf('pnpm run test:web:ci')
     const artifactBubblewrap = artifactRuns.findIndex(run => run.includes('prepare-ci-bubblewrap.sh'))
     expect(artifactBubblewrap).toBeGreaterThanOrEqual(0)
@@ -1488,16 +1488,16 @@ describe('Fork CI workflow', () => {
     expect(JSON.stringify(artifacts.steps)).toContain('actions/cache/restore@')
     expect(JSON.stringify(artifacts.steps)).not.toContain('check:ci:consumers')
 
+    const upstream = loadWorkflow('.github/workflows/ci.yml')
+    const upstreamCompat = workflowJob(upstream, 'node-compat')
+    if (!isRecord(upstream.env) || !isRecord(upstreamCompat.strategy)) {
+      throw new TypeError('Upstream CI must define its Node version and compatibility matrix')
+    }
+    expect(workflow.env).toMatchObject({ PRIMARY_NODE_VERSION: upstream.env.PRIMARY_NODE_VERSION })
     expect(nodeCompat['runs-on']).toBe('${{ matrix.runner }}')
-    expect(nodeCompat.strategy).toMatchObject({
-      'fail-fast': false,
-      matrix: {
-        include: [
-          { node: '24.9', name: 'node 24.9', runner: 'ubuntu-latest', gate_concurrency: '1' },
-          { node: 26, name: 'node 26', runner: 'ubuntu-latest', gate_concurrency: '1' },
-        ],
-      },
-    })
+    expect(nodeCompat.strategy['fail-fast']).toBe(false)
+    expect(nodeCompat.strategy.matrix).toEqual(upstreamCompat.strategy.matrix)
+    expect(nodeCompat.env).toMatchObject({ DSH_NODE_COMPAT_BUILD: '${{ matrix.build }}' })
 
     expect(pythonSdk).toMatchObject({
       'runs-on': 'ubuntu-latest',
@@ -1539,9 +1539,8 @@ describe('Fork CI workflow', () => {
 
     expect(setups.length).toBeGreaterThan(0)
     for (const { jobName, step } of setups) {
-      expect(step, `${jobName} must not share pnpm/action-setup's default destination`).toMatchObject({
-        with: { dest: runnerPrivatePnpmDestination },
-      })
+      const destination = isRecord(step.with) ? step.with.dest : undefined
+      expect(destination, `${jobName} must isolate pnpm per run and attempt`).toMatch(runnerPrivatePnpmDestination)
     }
   })
 })
